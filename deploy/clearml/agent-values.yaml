@@ -1,0 +1,36 @@
+# Public endpoints are overridden with the VM address during Helm install.
+# Credentials are created in Kubernetes secrets, never committed to Git.
+clearml:
+  existingAgentk8sglueSecret: clearml-agent-auth
+  existingClearmlConfigSecret: clearml-sdk-conf
+  clearmlConfig: ""
+
+agentk8sglue:
+  apiServerUrlReference: http://VM_PUBLIC_IP:8008
+  webServerUrlReference: http://VM_PUBLIC_IP:8080
+  fileServerUrlReference: http://VM_PUBLIC_IP:8081
+  defaultContainerImage: python:3.12
+  queue: default
+  createQueueIfNotExists: true
+  replicaCount: 1
+  basePodTemplate:
+    env:
+      - name: AWS_ACCESS_KEY_ID
+        valueFrom:
+          secretKeyRef:
+            name: taxi-s3
+            key: access_key_id
+      - name: AWS_SECRET_ACCESS_KEY
+        valueFrom:
+          secretKeyRef:
+            name: taxi-s3
+            key: secret_access_key
+      - name: AWS_DEFAULT_REGION
+        value: ru-central1
+    resources:
+      requests:
+        cpu: 250m
+        memory: 512Mi
+      limits:
+        cpu: "2"
+        memory: 3Gi

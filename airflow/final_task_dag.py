@@ -1,1 +1,0 @@
-# Постройте DAG на airflow для запуска ML pipeline

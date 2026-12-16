@@ -1,90 +1,46 @@
-# Module 6 Taxi App
+# Прогноз стоимости поездки: Airflow и ClearML
 
-## Структура проекта
-```bash
-├── src - сервис для запуска API и обучения модели
-├── airflow - airflow для запуска DAG
-├── clearml - clearml для запуска ML pipelines
-```
+Airflow раз в час берёт поездки из S3, очищает их, проверяет Pandera-схемой `taxi_schema` и записывает подготовленный датасет обратно в S3. ClearML запускает три независимых эксперимента на агенте Kubernetes, сравнивает RMSE на одинаковой тестовой выборке и сохраняет лучшую модель в S3.
 
-## Быстрый старт
+## Состав проекта
 
-- **Требования**: Python 3.12 (см. `.python-version`), macOS/zsh
-- **Путь проекта**: `<path_to_project>`
+- [`dags/final_task_dag.py`](dags/final_task_dag.py) — DAG `load_data → validate_transform → save_to_s3`, расписание `@hourly`.
+- [`src/data_pipeline.py`](src/data_pipeline.py) — очистка, признаки часа, дня недели и расстояния, схема `taxi_schema`.
+- [`clearml/pipeline.py`](clearml/pipeline.py) — `load_data → train_models (3 параллельных запуска) → evaluate → save_model`.
+- [`deploy/clearml/agent-values.yaml`](deploy/clearml/agent-values.yaml) — значения Helm-чарта ClearML Agent без секретов.
+- [`compose.airflow.yaml`](compose.airflow.yaml) и [`deploy/clearml/docker-compose.yml`](deploy/clearml/docker-compose.yml) — сервисы на ВМ.
+- [`scripts/upload_raw.py`](scripts/upload_raw.py) — загрузка `src/uber.csv` в S3.
 
-### 1) Установка окружения
-```bash
-cd <path_to_project>
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install --upgrade pip
-pip install -r requirements.txt
-```
+Обучаются две модели `HistGradientBoostingRegressor` (`max_iter=80, learning_rate=0.05` и `max_iter=160, learning_rate=0.1`) и одна `RandomForestRegressor` (`n_estimators=100, max_depth=16`). Все используют `test_size=0.2`, `random_state=42`. Значения задаются в `candidates` файла `clearml/pipeline.py`. Три шага обучения зависят только от `load_data`, поэтому ClearML выполняет их одновременно в отдельных task pods. `evaluate` выбирает минимальный RMSE. Итоговый артефакт: `s3://<bucket>/taxi/models/best_model.pkl`; рядом лежит `best_model.json` с RMSE и ключом исходного кандидата.
 
-### 2) Запуск API
-Вариант A (рекомендуется, с авто‑перезапуском):
-```bash
-cd <path_to_project>
-source .venv/bin/activate
-uvicorn main:app --app-dir <path_to_project>/src/service --host 0.0.0.0 --port 32000 --reload
-```
+## Запуск
 
-Вариант B (через модуль Python):
-```bash
-cd <path_to_project>
-source .venv/bin/activate
-python -m src.service.main  
-```
+Нужны ВМ с Docker Compose, бакет Object Storage, namespace Kubernetes с `kubectl` и `helm`. Порты ВМ: `8088` для Airflow, `8080` для ClearML Web, `8008` для ClearML API, `8081` для ClearML Files. Секреты не хранятся в Git.
 
-Проверка:
-```bash
-curl -s http://127.0.0.1:32000/
-```
-Документация Swagger будет по адресу:
-- `http://127.0.0.1:32000/docs`
+1. На ВМ клонируйте этот репозиторий. Скопируйте `.env.example` в `.env` и задайте `POSTGRES_PASSWORD`, `AIRFLOW_ADMIN_PASSWORD`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_BUCKET_NAME`.
+2. Запустите ClearML Server: `docker compose -f deploy/clearml/docker-compose.yml up -d elasticsearch mongo redis apiserver webserver fileserver async_delete`. Проверьте `http://<VM_PUBLIC_IP>:8080` и `http://<VM_PUBLIC_IP>:8008/debug.ping`.
+3. Запустите Airflow: `docker compose --env-file .env -f compose.airflow.yaml up -d --build`. Откройте `http://<VM_PUBLIC_IP>:8088` под пользователем `admin` с паролем из `.env`. Инициализация создаёт соединение `taxi_s3`.
+4. На ВМ установите зависимости `pip install -r requirements.txt`, затем выполните `set -a; . ./.env; set +a; python scripts/upload_raw.py`. Убедитесь, что есть объект `taxi/raw/uber.csv`.
+5. В Airflow включите `final_task_dag` и запустите вручную один раз. Все три задачи должны стать зелёными, а объект `taxi/processed/uber.csv` — появиться в S3. В логах `validate_transform` показано число принятых строк.
+6. В ClearML Web создайте API credentials. В namespace создайте три секрета: `clearml-agent-auth` с ключами `agentk8sglue_key`, `agentk8sglue_secret`; `clearml-sdk-conf` с файлом `clearml.conf`, указывающим API/Web/Files URL; `taxi-s3` с ключами `access_key_id`, `secret_access_key`. Значения храните вне Git.
+7. Установите агент командой ниже и проверьте `kubectl get pods -n <NAMESPACE>` и наличие агента/очереди `default` в ClearML Web. `agent-values.yaml` передаёт S3 credentials в каждый запускаемый task pod через Kubernetes Secret.
 
-Пример запроса на предсказание:
-```bash
-curl -s -X POST http://127.0.0.1:32000/api/predict/ \
-  -H 'Content-Type: application/json' \
-  -d '{
-        "data": [
-          {
-            "pickup_latitude": 40.7614327,
-            "pickup_longitude": -73.9798156,
-            "dropoff_latitude": 40.6413111,
-            "dropoff_longitude": -73.7781391,
-            "passenger_count": 2
-          }
-        ]
-      }'
-```
+   ```bash
+   helm repo add clearml https://clearml.github.io/clearml-helm-charts
+   helm repo update
+   helm upgrade --install taxi-agent clearml/clearml-agent \
+     --namespace <NAMESPACE> -f deploy/clearml/agent-values.yaml \
+     --set agentk8sglue.apiServerUrlReference=http://<VM_PUBLIC_IP>:8008 \
+     --set agentk8sglue.webServerUrlReference=http://<VM_PUBLIC_IP>:8080 \
+     --set agentk8sglue.fileServerUrlReference=http://<VM_PUBLIC_IP>:8081
+   ```
 
-UI-форма (простая HTML):
-- `http://127.0.0.1:32000/predict/form/`
+8. На ВМ создайте `~/clearml.conf` с теми же ClearML URLs и API credentials; запустите `set -a; . ./.env; set +a; export CLEARML_CONFIG_FILE=~/clearml.conf; python clearml/pipeline.py`. Контроллер ставит шаги в очередь `default`. По завершении проверьте `taxi/models/best_model.pkl` и `taxi/models/best_model.json` в S3.
 
-### 3) Обучение модели
-Скрипт обучения читает датасет `src/uber.csv` и сохраняет модель в `src/service/model.pkl`.
+## Проверка и результаты
 
-Быстрый запуск по умолчанию:
-```bash
-cd <path_to_project>
-source .venv/bin/activate
-python <path_to_project>/src/service/train_and_save_model.py
-```
+Локальная проверка: `pytest -q tests/test_data_pipeline.py`. Преобразование исходного датасета в тестовом запуске оставило 195 096 корректных строк из 200 000. Это проверка кода; итоговые доказательства развёртывания приведены ниже.
 
-С указанием параметров:
-```bash
-python <path_to_project>/src/service/train_and_save_model.py \
-  --csv <path_to_project>/src/uber.csv \
-  --output <path_to_project>/src/service/model.pkl \
-  --test-size 0.2 \
-  --random-state 42
-```
+<!-- Screenshots of live services, pipeline, agent and S3 objects are added after deployment. -->
 
-- **Ожидаемые колонки** в CSV: `pickup_latitude`, `pickup_longitude`, `dropoff_latitude`, `dropoff_longitude`, `passenger_count`, таргет — `fare_amount`.
-- После обучения сервис автоматически начнёт использовать обновлённый `model.pkl` при следующем запуске.
-
-### 4) Полезное
-- Установка зависимостей повторно: `pip install -r requirements.txt`
-- Запуск тестов: `pytest`
+Исходный сервис FastAPI находится в `src/service`. Модель, выбранная ClearML, публикуется отдельно в S3.
