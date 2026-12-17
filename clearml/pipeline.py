@@ -150,10 +150,10 @@ def build_pipeline() -> PipelineController:
         version="1.0.0",
     )
     pipeline.set_default_execution_queue("default")
-    pipeline.add_parameter("bucket", "S3 bucket for processed data and models", BUCKET)
-    pipeline.add_parameter("endpoint", "S3 API endpoint", ENDPOINT)
-    pipeline.add_parameter("processed_key", "Airflow output key", PROCESSED_KEY)
-    common = {"docker": "python:3.12-slim", "packages": PACKAGES,
+    pipeline.add_parameter("bucket", BUCKET, "S3 bucket for processed data and models")
+    pipeline.add_parameter("endpoint", ENDPOINT, "S3 API endpoint")
+    pipeline.add_parameter("processed_key", PROCESSED_KEY, "Airflow output key")
+    common = {"docker": "python:3.12", "packages": PACKAGES,
               "repo": REPOSITORY, "repo_branch": "main"}
 
     pipeline.add_function_step(

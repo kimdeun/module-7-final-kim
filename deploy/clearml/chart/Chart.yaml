@@ -1,0 +1,24 @@
+annotations:
+  artifacthub.io/changes: |
+    - kind: changed
+      description: "Dropped kubernetes max compatible version"
+apiVersion: v2
+appVersion: "1.24"
+description: MLOps platform Task running agent
+home: https://clear.ml
+icon: https://raw.githubusercontent.com/clearml/clearml/master/docs/clearml-logo.svg
+keywords:
+- clearml
+- machine learning
+- mlops
+- task agent
+kubeVersion: '>= 1.21.0-0'
+maintainers:
+- name: filippo-clearml
+  url: https://github.com/filippo-clearml
+name: clearml-agent
+sources:
+- https://github.com/clearml/clearml-helm-charts
+- https://github.com/clearml/clearml
+type: application
+version: 5.3.3

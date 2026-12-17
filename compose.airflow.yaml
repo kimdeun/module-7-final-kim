@@ -1,4 +1,11 @@
 services:
+  airflow-data-init:
+    image: alpine:3.20
+    user: "0"
+    command: sh -c 'chown -R 50000:0 /opt/airflow/data'
+    volumes:
+      - airflow_data:/opt/airflow/data
+
   postgres:
     image: postgres:16
     environment:
@@ -17,6 +24,8 @@ services:
       context: .
       dockerfile: deploy/airflow/Dockerfile
     depends_on:
+      airflow-data-init:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
     environment: &airflow_env

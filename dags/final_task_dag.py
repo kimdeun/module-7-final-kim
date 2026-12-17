@@ -4,8 +4,9 @@ import logging
 from datetime import datetime
 from pathlib import Path
 
-from airflow.decorators import dag, get_current_context, task
+from airflow.decorators import dag, task
 from airflow.hooks.base import BaseHook
+from airflow.operators.python import get_current_context
 from airflow.providers.amazon.aws.hooks.s3 import S3Hook
 
 from src.data_pipeline import transform_taxi_data

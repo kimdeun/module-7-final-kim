@@ -6,6 +6,7 @@ clearml:
   clearmlConfig: ""
 
 agentk8sglue:
+  serviceExistingAccountName: clearml-agent
   apiServerUrlReference: http://VM_PUBLIC_IP:8008
   webServerUrlReference: http://VM_PUBLIC_IP:8080
   fileServerUrlReference: http://VM_PUBLIC_IP:8081
@@ -13,8 +14,34 @@ agentk8sglue:
   queue: default
   createQueueIfNotExists: true
   replicaCount: 1
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 1000
+    fsGroup: 1000
+    seccompProfile:
+      type: RuntimeDefault
+  containerSecurityContext:
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop: [ALL]
+    runAsNonRoot: true
+    runAsUser: 1000
   basePodTemplate:
+    podSecurityContext:
+      runAsNonRoot: true
+      runAsUser: 1000
+      fsGroup: 1000
+      seccompProfile:
+        type: RuntimeDefault
+    containerSecurityContext:
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop: [ALL]
+      runAsNonRoot: true
+      runAsUser: 1000
     env:
+      - name: HOME
+        value: /tmp
       - name: AWS_ACCESS_KEY_ID
         valueFrom:
           secretKeyRef:
