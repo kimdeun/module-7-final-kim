@@ -56,8 +56,8 @@ agentk8sglue:
         value: ru-central1
     resources:
       requests:
-        cpu: 250m
-        memory: 512Mi
+        cpu: 100m
+        memory: 256Mi
       limits:
-        cpu: "2"
-        memory: 3Gi
+        cpu: 400m
+        memory: 1536Mi

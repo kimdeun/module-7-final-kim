@@ -51,11 +51,11 @@ services:
         airflow users list | grep -q admin || airflow users create \
           --username admin --password "$$AIRFLOW_ADMIN_PASSWORD" \
           --firstname Taxi --lastname Admin --role Admin --email admin@example.invalid
-        airflow connections delete taxi_s3 >/dev/null 2>&1 || true
-        airflow connections add taxi_s3 --conn-type aws \
-          --conn-login "$$S3_ACCESS_KEY_ID" \
-          --conn-password "$$S3_SECRET_ACCESS_KEY" \
-          --conn-extra "{\"endpoint_url\":\"$$S3_ENDPOINT_URL\",\"bucket\":\"$$S3_BUCKET_NAME\"}"
+        airflow connections get taxi_s3 >/dev/null 2>&1 || \
+          airflow connections add taxi_s3 --conn-type aws \
+            --conn-login "$$S3_ACCESS_KEY_ID" \
+            --conn-password "$$S3_SECRET_ACCESS_KEY" \
+            --conn-extra "{\"endpoint_url\":\"$$S3_ENDPOINT_URL\",\"bucket\":\"$$S3_BUCKET_NAME\"}"
 
   airflow-webserver:
     build:

@@ -37,8 +37,24 @@ Airflow раз в час берёт поездки из S3, очищает их,
 
 ## Проверка и результаты
 
-Локальная проверка: `pytest -q tests/test_data_pipeline.py`. Преобразование исходного датасета в тестовом запуске оставило 195 096 корректных строк из 200 000. Это проверка кода; итоговые доказательства развёртывания приведены ниже.
+Проверено 17.12.2026: `pytest -q tests/test_data_pipeline.py` — 3 теста прошли. Airflow DAG `final_task_dag` выполнил ручной запуск `manual__2026-12-17T12:25:00Z` со статусом `success`. Из 200 000 исходных строк в подготовленный датасет попали 195 096.
 
-<!-- Screenshots of live services, pipeline, agent and S3 objects are added after deployment. -->
+ClearML запустил три эксперимента одновременно в отдельных Kubernetes-подах. RMSE измерен на одной и той же тестовой выборке:
+
+| Эксперимент | RMSE |
+| --- | ---: |
+| HistGradientBoosting, 80 итераций, 0.05 | 4.5414 |
+| HistGradientBoosting, 160 итераций, 0.1 | 4.4307 |
+| Random Forest, 100 деревьев | **4.4115** |
+
+Пайплайн [`3af373b7df9f49c69ad1169e2140b5a9`](http://51.250.69.217:8080/pipelines/b631b1526cf848b9961da36f3d741213/experiments/3af373b7df9f49c69ad1169e2140b5a9) завершился со статусом `Completed`. В S3 проверены `taxi/models/best_model.pkl` (145 458 289 байт) и `taxi/models/best_model.json`. Победила модель `random_forest` с RMSE 4.411505800090895; её URI: `s3://mlops-bucket-7-1-4-20261210-c90983cc2d75/taxi/models/best_model.pkl`.
+
+![Успешный запуск DAG в Airflow](docs/screenshots/airflow-dag.png)
+
+![ClearML Agent и выполняемая задача](docs/screenshots/clearml-workers.png)
+
+![Параллельные эксперименты в ClearML Pipeline](docs/screenshots/clearml-parallel.png)
+
+![Завершённый пайплайн ClearML](docs/screenshots/clearml-complete.png)
 
 Исходный сервис FastAPI находится в `src/service`. Модель, выбранная ClearML, публикуется отдельно в S3.
